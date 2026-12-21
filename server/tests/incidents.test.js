@@ -235,6 +235,15 @@ describe('PUT /api/incidents/:id', () => {
     expect(res.body.incident.status).toBe('In Progress');
   });
 
+  it("lets an assigned engineer repeat their own assignee as a no-op", async () => {
+    const i = await mk(admin, { assignedTo: eng._id.toString() });
+    const res = await put(i._id, eng, { title: 'Updated title', assignedTo: eng._id.toString() });
+    expect(res.status).toBe(200);
+    expect(res.body.incident.title).toBe('Updated title');
+    expect(res.body.incident.assignedTo._id).toBe(eng._id.toString());
+    expect(await acts(i._id, 'assignment_changed')).toHaveLength(1);
+  });
+
   it("forbids an engineer editing someone else's or unassigned incident", async () => {
     const mine = await mk(eng);
     const other = await mk(admin, { assignedTo: eng2._id.toString() });

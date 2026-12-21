@@ -1,73 +1,52 @@
-# Code0 Development Log (template)
+# Code0 Development Log
 
-This file is a TEMPLATE. It is intentionally empty: no Code0 activity has been recorded here yet.
+Record of tasks I did with the Frigga Code0 VS Code extension (v2.3.5) on this repository. Each entry lists the prompt, what Code0 produced, what I checked myself, and what ended up in the project. Nothing from other tools is logged here.
 
-## What to fill in (developer instructions)
-
-1. Fill in at least 3 entries (there are 5 blank ones; delete the unused ones or leave them blank).
-2. Only log things you actually did yourself with the Frigga Cloud Labs Code0 extension in VS Code.
-3. For each entry write, in your own words:
-   - **Date**: the real date you did it.
-   - **Task**: what part of CloudDesk you were working on.
-   - **What I asked Code0 to do**: the prompt or request you gave it.
-   - **What Code0 generated or changed**: what it actually produced (files, functions, suggestions).
-   - **How I reviewed or tested the result**: what you read, changed or rejected, and how you verified it (tests, manual checks, API requests).
-   - **Outcome**: what ended up in the project (kept, edited, discarded).
-4. Do not invent, estimate or backfill activities. If it did not happen, do not write it.
-
-**Rule: work done by Claude Code (or any other tool) must NOT be logged as Code0 work.** Only Code0 sessions belong here.
+Test status after these sessions: server 19 suites / 250 tests passing (249 before Entry 2 added one test).
 
 ---
 
-## Entry 1 (required)
+## Entry 1: Understanding the auth and session flow
 
-- **Date:**
-- **Task:**
-- **What I asked Code0 to do:**
-- **What Code0 generated or changed:**
-- **How I reviewed or tested the result:**
-- **Outcome:**
-
----
-
-## Entry 2 (required)
-
-- **Date:**
-- **Task:**
-- **What I asked Code0 to do:**
-- **What Code0 generated or changed:**
-- **How I reviewed or tested the result:**
-- **Outcome:**
+- **Date:** 2026-12-21
+- **Task:** Re-explain how login, cookies and session revocation work end to end.
+- **What I asked Code0 to do:** "Explain how authentication and session revocation work in this repo. Walk me through the login request from the React client to the server, including the cookie, the tokenVersion check and what happens on logout. Reference the actual files."
+- **What Code0 produced:** A walkthrough: an httpOnly, SameSite=Lax cookie (Secure in production) whose max-age matches the JWT expiry; `User.js` strips `password` and `tokenVersion` when serializing; `authMiddleware.js` verifies the JWT, loads the user from MongoDB, rejects missing or deactivated users, and compares the token's `tv` to `User.tokenVersion` (missing counts as 0), returning 401 on mismatch. It also noted that logout is public (no `protect`), clears the cookie, and, only if the token is valid and current, atomically increments `tokenVersion`, which revokes every session of that user.
+- **How I reviewed or tested the result:** I opened the files it named and confirmed the claims: the `tv` vs `tokenVersion` comparison in `authMiddleware.js`, the `$inc` on `tokenVersion` in `authController.js`, and that `authRoutes.js` applies `protect` to `/me` but not to logout.
+- **Outcome:** No code change. It gave me an accurate mental model and confirmed the "logout signs out all devices" limitation already listed in the README.
 
 ---
 
-## Entry 3 (required)
+## Entry 2: Adding a permissions test
 
-- **Date:**
-- **Task:**
-- **What I asked Code0 to do:**
-- **What Code0 generated or changed:**
-- **How I reviewed or tested the result:**
-- **Outcome:**
-
----
-
-## Entry 4 (optional)
-
-- **Date:**
-- **Task:**
-- **What I asked Code0 to do:**
-- **What Code0 generated or changed:**
-- **How I reviewed or tested the result:**
-- **Outcome:**
+- **Date:** 2026-12-21
+- **Task:** Cover an untested edge case in incident update permissions.
+- **What I asked Code0 to do:** Find an uncovered edge case in the incident permission tests and write a test for it in the existing style.
+- **What Code0 generated or changed:** One new test in `server/tests/incidents.test.js`: an assigned engineer can send their own unchanged `assignedTo` in an update (a no-op), while other reassignment changes stay forbidden. It checks a 200 status, the updated title, the unchanged assignee, and that exactly one `assignment_changed` activity exists (the one from the original assignment, so the no-op adds none).
+- **How I reviewed or tested the result:** I read the diff and ran the full server suite: 19 suites, 250 tests, all passing (249 before). The change touches only the test file.
+- **Outcome:** Kept as written.
 
 ---
 
-## Entry 5 (optional)
+## Entry 3: Reviewing validation for gaps
 
-- **Date:**
-- **Task:**
-- **What I asked Code0 to do:**
-- **What Code0 generated or changed:**
-- **How I reviewed or tested the result:**
-- **Outcome:**
+- **Date:** 2026-12-21
+- **Task:** Look for inputs that could cause a 500 or slip past validation.
+- **What I asked Code0 to do:** Review the Zod validators and the incident controller for inputs that produce a 500 instead of a clean 400 or have missing validation, listing concrete cases only.
+- **What Code0 generated or changed:** No code changes; a review with three findings:
+  1. Reopening a Resolved/Closed incident and re-resolving it with only `{ "status": "Resolved" }` passes, because the old resolution details remain on the document (`incidentValidators.js`, `Incident.js`).
+  2. Pagination accepts non-decimal numbers such as `?page=0x10`, `?limit=1e2` and `?page=+12`, because `z.coerce.number()` uses JavaScript coercion (`pagination.js`).
+  3. No input-only 500 cases found; malformed types, enums, lengths, ids and unknown fields are all rejected with 400 before the controller runs.
+- **How I reviewed or tested the result:** I ran `z.coerce.number().int().min(1)` in Node: `"0x10"` returned 16, `"1e2"` returned 100 and `"+12"` returned 12, while `"abc"` was rejected. That confirms finding 2. I read the update schema, where `resolutionDetails` is optional, which matches finding 1. Finding 2 is harmless, since values stay within the 1-100 bounds. I judged finding 1 a business-rule gap rather than a security issue.
+- **Outcome:** Both findings are accepted as real but not yet fixed. I recorded them under Known limitations in the README rather than leave them undocumented.
+
+---
+
+## Entry 4: Debugging a broken model hook
+
+- **Date:** 2026-12-21
+- **Task:** Find and fix a regression I introduced on purpose.
+- **What I asked Code0 to do:** I disabled the resolution-details check in the Incident model's `pre('validate')` hook, then gave Code0 the failing test output and asked it to find the cause and fix it.
+- **What Code0 generated or changed:** It identified that the hook was skipping `resolutionDetails` validation, which let Resolved/Closed incidents be created without resolution text. It restored the `invalidate()` check so blank details reject closed incidents.
+- **How I reviewed or tested the result:** The focused model suite passed (14 tests). I then ran the whole server suite: 19 suites, 250 tests, all passing. `git diff` shows `server/src/models/Incident.js` identical to the committed version, so nothing from the experiment remains.
+- **Outcome:** The fix reverted my deliberate change exactly. No functional difference from the original code.

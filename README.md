@@ -152,7 +152,7 @@ npm run test:server    # Jest
 npm run test:client    # Vitest
 npm run lint           # client lint (oxlint)
 ```
-Server tests run with `node --experimental-vm-modules ... --runInBand` because this Jest setup needs Node's VM modules support, and `--runInBand` runs suites serially to avoid parallel mongod processes. They use a real `mongod` pinned to 7.0.14, downloaded once (about 590MB) and cached on first run, so the first run is slow and needs internet. Suites cover models, auth, sessions, permissions, validation/injection, rate limiting, DB-down behavior, dashboard and activity reliability. At the last full run: server 19 suites / 249 tests passed; client 9 files / 68 tests passed; browser journeys (`npm run e2e`, needs Chrome) 7/7 passed. Re-run the commands for current numbers.
+Server tests run with `node --experimental-vm-modules ... --runInBand` because this Jest setup needs Node's VM modules support, and `--runInBand` runs suites serially to avoid parallel mongod processes. They use a real `mongod` pinned to 7.0.14, downloaded once (about 590MB) and cached on first run, so the first run is slow and needs internet. Suites cover models, auth, sessions, permissions, validation/injection, rate limiting, DB-down behavior, dashboard and activity reliability. At the last full run: server 19 suites / 250 tests passed; client 9 files / 68 tests passed; browser journeys (`npm run e2e`, needs Chrome) 7/7 passed. Re-run the commands for current numbers.
 End-to-end browser journeys live in `e2e/` and run with `npm run e2e` (needs Google Chrome installed; `npm run e2e:screenshots` also regenerates `docs/screenshots`).
 
 ## Building the frontend
@@ -186,6 +186,8 @@ Each incident create/update and comment writes audit records. On a replica set (
 - No real-time updates; pages refetch on navigation/action.
 - Cross-site cookie deployment is unsupported without a proxy (see production notes).
 - Dashboard totals and distribution charts are global (all incidents); trend windows are limited to 7, 14, 30 or 90 days (UTC).
+- Re-resolving a reopened incident with only `status` can keep the old resolution details (they are not required again).
+- Pagination accepts JS-style numerics such as `0x10`, `1e2`, `+12` (still clamped to the 1-100 bounds).
 - No CSRF token; relies on SameSite=Lax, JSON-only requests and a single CORS origin.
 
 ## Future improvements
@@ -194,9 +196,14 @@ Password reset by email, per-device sessions, notifications and WebSockets, atta
 ## AI development experience: Code0
 The full, dated record (prompt, what Code0 produced, how I verified it, outcome) is in [docs/code0-development-log.md](docs/code0-development-log.md).
 
-<!-- TODO(developer): replace this block with 3-5 one-line summaries of tasks you really did with Code0, e.g.
-1. **<task>**: asked Code0 to <...>; I verified by <...>; outcome <...>.
-Do not list anything you did not do with Code0. -->
+I used the Code0 VS Code extension for four tasks. In each case I checked the output myself against the code and the test suite.
+
+1. **Understanding auth:** asked Code0 to explain the login, cookie and `tokenVersion` revocation flow. I confirmed each claim in `authMiddleware.js`, `authController.js` and `authRoutes.js`. No code change.
+2. **Testing:** asked it to find an uncovered permission edge case and write a test. It added one test in `server/tests/incidents.test.js` (an assigned engineer repeating their own assignee is a no-op). I ran the full suite: 250 tests pass.
+3. **Validation review:** asked it to look for missing validation. It found stale resolution details surviving a re-resolve and loose numeric coercion in pagination (`0x10`, `1e2`). I reproduced the coercion in Node and listed both under Known limitations.
+4. **Debugging:** I disabled the resolution-details check in the Incident model hook on purpose and gave Code0 the failing tests. It found the cause and restored the check. The full suite passed again and the file matches the original.
+
+The full record (prompt, what Code0 produced, how I verified it, outcome) is in [docs/code0-development-log.md](docs/code0-development-log.md).
 
 ## Demo
 Screenshots are above. Step-by-step demo script: [docs/demo-walkthrough.md](docs/demo-walkthrough.md). Fastest way to try it with no database: `npm run dev:memory`.
