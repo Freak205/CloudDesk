@@ -194,8 +194,6 @@ Each incident create/update and comment writes audit records. On a replica set (
 Password reset by email, per-device sessions, notifications and WebSockets, attachments, SLA timers, CSRF tokens, cursor pagination, CI pipeline, container setup.
 
 ## AI development experience: Code0
-The full, dated record (prompt, what Code0 produced, how I verified it, outcome) is in [docs/code0-development-log.md](docs/code0-development-log.md).
-
 I used the Code0 VS Code extension for four tasks. In each case I checked the output myself against the code and the test suite.
 
 1. **Understanding auth:** asked Code0 to explain the login, cookie and `tokenVersion` revocation flow. I confirmed each claim in `authMiddleware.js`, `authController.js` and `authRoutes.js`. No code change.
