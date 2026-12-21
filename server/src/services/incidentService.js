@@ -170,6 +170,16 @@ async function applyUpdate(idOrCode, body, user, session, onRollback) {
     assignmentChange = { prev: prev ? prev.name : null, next: next ? next.name : null };
   }
 
+  // Entering Resolved/Closed from an open state needs details written in this request; details left over
+  // from an earlier resolution (before a reopen) must not satisfy the new one.
+  const enteringClosed =
+    ['Resolved', 'Closed'].includes(body.status) && !['Resolved', 'Closed'].includes(before.status);
+  if (enteringClosed && !(body.resolutionDetails || '').trim()) {
+    throw AppError.badRequest('Resolution details are required when status is Resolved or Closed', [
+      { path: 'resolutionDetails', message: 'Resolution details are required when status is Resolved or Closed' },
+    ]);
+  }
+
   for (const f of ['title', 'description', 'category', 'priority', 'status', 'resolutionDetails']) {
     if (body[f] !== undefined && body[f] !== before[f]) incident[f] = body[f];
   }

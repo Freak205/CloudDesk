@@ -46,7 +46,8 @@ export default function IncidentActions({ incident, user, onChanged }) {
     if (s === incident.status) return
     if (needsResolution(s)) {
       setPendingStatus(s)
-      setResolution(incident.resolutionDetails || '')
+      // Only Resolved -> Closed may reuse existing details; a reopened incident needs fresh ones.
+      setResolution(needsResolution(incident.status) ? incident.resolutionDetails || '' : '')
       setResError('')
     } else {
       setPendingStatus(null)

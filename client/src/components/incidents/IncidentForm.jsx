@@ -31,7 +31,8 @@ export default function IncidentForm({ incident, admin, submitting, serverErrors
     category: incident?.category ?? 'Infrastructure',
     priority: incident?.priority ?? 'Medium',
     status: incident?.status ?? 'Open',
-    resolutionDetails: incident?.resolutionDetails ?? '',
+    // Details from an earlier resolution are not carried into the form once the incident is reopened.
+    resolutionDetails: needsResolution(incident?.status) ? (incident?.resolutionDetails ?? '') : '',
     assignedTo: incident?.assignedTo?._id ?? '',
   })
   const [clientErrors, setClientErrors] = useState({})
@@ -56,7 +57,8 @@ export default function IncidentForm({ incident, admin, submitting, serverErrors
     }
     if (isEdit) {
       payload.status = values.status
-      if (needsResolution(values.status) || values.resolutionDetails.trim() !== (incident.resolutionDetails || '')) {
+      const shown = needsResolution(incident.status) ? incident.resolutionDetails || '' : ''
+      if (needsResolution(values.status) || values.resolutionDetails.trim() !== shown) {
         payload.resolutionDetails = values.resolutionDetails.trim()
       }
       if (admin && values.assignedTo !== (incident.assignedTo?._id ?? '')) payload.assignedTo = values.assignedTo || null

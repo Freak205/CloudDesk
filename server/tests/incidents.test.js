@@ -142,6 +142,13 @@ describe('GET /api/incidents', () => {
     expect(res.body.pagination).toEqual({ page: 2, limit: 3, total: 4, pages: 2 });
     expect((await get('?limit=101')).status).toBe(400);
     expect((await get('?page=0')).status).toBe(400);
+    for (const q of ['page=0x10', 'limit=1e2', 'page=%2B12', 'page=1.5', 'limit=2.0', 'page=-1', 'page=abc', 'limit=', 'page=007', 'page=%205', 'page=99999999999999999999']) {
+      expect((await get(`?${q}`)).status).toBe(400);
+    }
+    const ok = await get('?page=1&limit=100');
+    expect(ok.status).toBe(200);
+    expect(ok.body.pagination).toMatchObject({ page: 1, limit: 100 });
+    expect((await get('')).body.pagination).toMatchObject({ page: 1, limit: 10 });
   });
 
   it('defaults to newest first and supports asc', async () => {
@@ -320,6 +327,28 @@ describe('PUT /api/incidents/:id', () => {
     const a = await acts(i._id, 'status_changed');
     expect(a[0].previousValue).toBe('Resolved');
     expect(a[0].newValue).toBe('Open');
+  });
+
+  it('requires fresh resolution details when re-resolving a reopened incident', async () => {
+    const i = await mk(admin);
+    await put(i._id, admin, { status: 'Resolved', resolutionDetails: 'First fix' });
+    await put(i._id, admin, { status: 'Open' });
+    const stale = await put(i._id, admin, { status: 'Resolved' });
+    expect(stale.status).toBe(400);
+    expect(stale.body.message).toMatch(/Resolution details are required/);
+    expect((await Incident.findById(i._id)).status).toBe('Open');
+    const blank = await put(i._id, admin, { status: 'Closed', resolutionDetails: '   ' });
+    expect(blank.status).toBe(400);
+    const ok = await put(i._id, admin, { status: 'Resolved', resolutionDetails: 'Second fix' });
+    expect(ok.status).toBe(200);
+    expect(ok.body.incident.resolutionDetails).toBe('Second fix');
+  });
+
+  it('still allows ordinary edits of a resolved incident and Resolved to Closed without new details', async () => {
+    const i = await mk(admin);
+    await put(i._id, admin, { status: 'Resolved', resolutionDetails: 'Fixed it' });
+    expect((await put(i._id, admin, { title: 'Renamed after resolve' })).status).toBe(200);
+    expect((await put(i._id, admin, { status: 'Closed' })).status).toBe(200);
   });
 
   it('records priority change with previous and new values, and keeps sort rank in sync', async () => {
