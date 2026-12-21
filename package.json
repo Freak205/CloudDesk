@@ -1,0 +1,28 @@
+{
+  "name": "clouddesk",
+  "version": "0.1.0",
+  "private": true,
+  "description": "CloudDesk - Cloud Operations & Incident Management Platform (MERN)",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "install:all": "npm install && npm install --prefix server && npm install --prefix client",
+    "dev": "concurrently -n server,client -c blue,green \"npm run dev --prefix server\" \"npm run dev --prefix client\"",
+    "dev:server": "npm run dev --prefix server",
+    "dev:client": "npm run dev --prefix client",
+    "start": "npm start --prefix server",
+    "build": "npm run build --prefix client",
+    "test": "npm run test:server && npm run test:client",
+    "lint": "npm run lint --prefix client",
+    "dev:memory": "concurrently -n server,client -c blue,green \"npm run dev:memory --prefix server\" \"npm run dev --prefix client\"",
+    "seed:admin": "npm run seed:admin --prefix server",
+    "test:server": "npm test --prefix server",
+    "test:client": "npm test --prefix client",
+    "e2e": "node e2e/run.js",
+    "e2e:screenshots": "node e2e/run.js --screenshots"
+  },
+  "devDependencies": {
+    "concurrently": "^9.0.0"
+  }
+}
